@@ -210,7 +210,26 @@ if st.session_state.get("deriv_symbols"):
             if not df.empty:
                 st.success("Market data received.")
                 st.metric("Latest Price", f"{df['Close'].iloc[-1]:.5f}")
-                st.line_chart(df.set_index("Time")[["Close"]])
+                
+import plotly.graph_objects as go
+
+fig = go.Figure(data=[go.Candlestick(
+    x=df["Time"],
+    open=df["Open"],
+    high=df["High"],
+    low=df["Low"],
+    close=df["Close"],
+    name="Price")])
+
+fig.update_layout(
+    title=f"{selected} - Candlestick Chart",
+    xaxis_title="Time",
+    yaxis_title="Price",
+    xaxis_rangeslider_visible=False,
+    height=550)
+
+st.plotly_chart(fig, use_container_width=True)
+
                 st.dataframe(df.tail(10), use_container_width=True)
             else:
                 st.warning("No candle data received.")

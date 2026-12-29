@@ -109,21 +109,36 @@ import pandas as pd
 DERIV_WS = "wss://api.derivws.com/trading/v1/options/ws/public"
 
 @st.cache_data(ttl=300)
+
+@st.cache_data(ttl=300)
 def get_deriv_symbols():
     ws = websocket.create_connection(DERIV_WS, timeout=15)
     try:
         ws.send(json.dumps({"active_symbols": "brief"}))
         response = json.loads(ws.recv())
+
+        if "error" in response:
+            raise ValueError(response["error"])
+
         symbols = response.get("active_symbols", [])
 
-        return {
-            item["display_name"]: item["symbol"]
-            for item in symbols
-            if any(word in item.get("display_name", "").lower()
-                   for word in ["volatility", "boom", "crash"])
-        }
+        result = {}
+        for item in symbols:
+            symbol = item.get("underlying_symbol") or item.get("symbol")
+            name = (
+                item.get("underlying_symbol_name")
+                or item.get("display_name")
+                or symbol
+            )
+
+            if symbol and any(word in str(name).lower()
+                for word in ["volatility", "boom", "crash"]):
+                result[str(name)] = symbol
+
+        return result
     finally:
         ws.close()
+
 
 def get_deriv_candles(symbol, granularity):
     ws = websocket.create_connection(DERIV_WS, timeout=15)

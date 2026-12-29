@@ -97,3 +97,108 @@ elif page == "Trading Journal":
 
 st.divider()
 st.caption("AI Trading Assistant V1 • Manual trade confirmation only")
+
+# ==================================
+# DERIV LIVE MARKET DATA
+# ==================================
+
+import json
+import websocket
+import pandas as pd
+
+DERIV_WS = "wss://api.derivws.com/trading/v1/options/ws/public"
+
+@st.cache_data(ttl=300)
+def get_deriv_symbols():
+    ws = websocket.create_connection(DERIV_WS, timeout=15)
+    try:
+        ws.send(json.dumps({"active_symbols": "brief"}))
+        response = json.loads(ws.recv())
+        symbols = response.get("active_symbols", [])
+
+        return {
+            item["display_name"]: item["symbol"]
+            for item in symbols
+            if any(word in item.get("display_name", "").lower()
+                   for word in ["volatility", "boom", "crash"])
+        }
+    finally:
+        ws.close()
+
+def get_deriv_candles(symbol, granularity):
+    ws = websocket.create_connection(DERIV_WS, timeout=15)
+    try:
+        ws.send(json.dumps({
+            "ticks_history": symbol,
+            "count": 100,
+            "end": "latest",
+            "style": "candles",
+            "granularity": granularity
+        }))
+        response = json.loads(ws.recv())
+
+        if "error" in response:
+            raise ValueError(response["error"].get("message", "API error"))
+
+        candles = response.get("candles", [])
+        return pd.DataFrame([
+            {
+                "Time": pd.to_datetime(c["epoch"], unit="s"),
+                "Open": float(c["open"]),
+                "High": float(c["high"]),
+                "Low": float(c["low"]),
+                "Close": float(c["close"])
+            }
+            for c in candles
+        ])
+    finally:
+        ws.close()
+
+st.divider()
+st.header("📡 DERIV LIVE MARKET DATA")
+
+if st.button("Connect to Deriv"):
+    try:
+        available = get_deriv_symbols()
+
+        if not available:
+            st.warning("No matching synthetic markets found.")
+        else:
+            st.session_state["deriv_symbols"] = available
+            st.success(f"Found {len(available)} markets.")
+
+    except Exception as e:
+        st.error(f"Connection failed: {e}")
+
+if st.session_state.get("deriv_symbols"):
+    markets = st.session_state["deriv_symbols"]
+
+    selected = st.selectbox("Select Synthetic Market", list(markets.keys()))
+    timeframe = st.selectbox(
+        "Select timeframe",
+        ["1 minute", "5 minutes", "15 minutes", "1 hour"]
+    )
+
+    periods = {
+        "1 minute": 60,
+        "5 minutes": 300,
+        "15 minutes": 900,
+        "1 hour": 3600
+    }
+
+    if st.button("Load Market Candles"):
+        try:
+            df = get_deriv_candles(
+                markets[selected], periods[timeframe]
+            )
+
+            if not df.empty:
+                st.success("Market data received.")
+                st.metric("Latest Price", f"{df['Close'].iloc[-1]:.5f}")
+                st.line_chart(df.set_index("Time")[["Close"]])
+                st.dataframe(df.tail(10), use_container_width=True)
+            else:
+                st.warning("No candle data received.")
+
+        except Exception as e:
+            st.error(f"Market data error: {e}")

@@ -169,6 +169,95 @@ def get_deriv_candles(symbol, granularity):
     finally:
         ws.close()
 
+def get_live_candles(symbol, granularity):
+    key = f"live_{symbol}_{granularity}"
+
+    if key not in st.session_state:
+        history = get_deriv_candles(symbol, granularity)
+
+        candles = []
+        for _, row in history.iterrows():
+            epoch = int(pd.Timestamp(row["Time"]).timestamp())
+            epoch = epoch - (epoch % granularity)
+
+            candles.append({
+                "epoch": epoch,
+                "Open": row["Open"],
+                "High": row["High"],
+                "Low": row["Low"],
+                "Close": row["Close"]
+            })
+
+        ws = websocket.create_connection(
+            DERIV_WS,
+            timeout=10
+        )
+        ws.settimeout(0.1)
+
+        ws.send(json.dumps({
+            "ticks": symbol,
+            "subscribe": 1
+        }))
+
+        st.session_state[key] = {
+            "ws": ws,
+            "candles": candles
+        }
+
+    state = st.session_state[key]
+    ws = state["ws"]
+    candles = state["candles"]
+
+    while True:
+        try:
+            response = json.loads(ws.recv())
+
+            if "error" in response:
+                raise ValueError(
+                    response["error"].get("message", "API error")
+                )
+
+            tick = response.get("tick")
+
+            if tick:
+                epoch = int(tick["epoch"])
+                price = float(tick["quote"])
+                bucket = epoch - (epoch % granularity)
+
+                if not candles or bucket > candles[-1]["epoch"]:
+                    candles.append({
+                        "epoch": bucket,
+                        "Open": price,
+                        "High": price,
+                        "Low": price,
+                        "Close": price
+                    })
+
+                elif bucket == candles[-1]["epoch"]:
+                    candle = candles[-1]
+                    candle["High"] = max(candle["High"], price)
+                    candle["Low"] = min(candle["Low"], price)
+                    candle["Close"] = price
+
+                if len(candles) > 100:
+                    candles.pop(0)
+
+        except websocket.WebSocketTimeoutException:
+            break
+
+    state["candles"] = candles
+
+    return pd.DataFrame([
+        {
+            "Time": pd.to_datetime(c["epoch"], unit="s"),
+            "Open": c["Open"],
+            "High": c["High"],
+            "Low": c["Low"],
+            "Close": c["Close"]
+        }
+        for c in candles
+    ])
+
 st.divider()
 st.header("📡 DERIV LIVE MARKET DATA")
 

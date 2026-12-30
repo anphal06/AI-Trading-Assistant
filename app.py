@@ -1,6 +1,12 @@
 
 import streamlit as st
 from datetime import datetime
+import pandas as pd
+
+from analysis.market_structure import (
+    analyze_multiple_timeframes,
+    analyze_market_structure as analyze_advanced_market_structure
+)
 
 st.set_page_config(
     page_title="AI Trading Assistant",

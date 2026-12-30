@@ -206,8 +206,7 @@ if st.session_state.get("deriv_symbols"):
             df = get_deriv_candles(
                 markets[selected], periods[timeframe]
             )
-
-                      if not df.empty:
+           if not df.empty:
                 st.success("Market data received.")
                 st.metric("Latest Price", f"{df['Close'].iloc[-1]:.5f}")
 

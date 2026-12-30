@@ -185,6 +185,7 @@ if st.button("Connect to Deriv"):
     except Exception as e:
         st.error(f"Connection failed: {e}")
 
+
 if st.session_state.get("deriv_symbols"):
     markets = st.session_state["deriv_symbols"]
 
@@ -205,7 +206,23 @@ if st.session_state.get("deriv_symbols"):
         "1 hour": 3600
     }
 
-    if st.button("Load Market Candles"):
+    if "live_running" not in st.session_state:
+        st.session_state.live_running = False
+
+    col1, col2 = st.columns(2)
+
+    with col1:
+        if st.button("▶ Start Live", use_container_width=True):
+            st.session_state.live_running = True
+
+    with col2:
+        if st.button("⏹ Stop Live", use_container_width=True):
+            st.session_state.live_running = False
+
+    @st.fragment(
+        run_every="1s" if st.session_state.live_running else None
+    )
+    def live_market_chart():
         try:
             df = get_deriv_candles(
                 markets[selected],
@@ -213,8 +230,6 @@ if st.session_state.get("deriv_symbols"):
             )
 
             if not df.empty:
-                st.success("Market data received.")
-
                 st.metric(
                     "Latest Price",
                     f"{df['Close'].iloc[-1]:.5f}"
@@ -232,7 +247,7 @@ if st.session_state.get("deriv_symbols"):
                 )])
 
                 fig.update_layout(
-                    title=f"{selected} - Candlestick Chart",
+                    title=f"{selected} - LIVE CHART",
                     xaxis_title="Time",
                     yaxis_title="Price",
                     xaxis_rangeslider_visible=False,
@@ -243,14 +258,13 @@ if st.session_state.get("deriv_symbols"):
                     fig,
                     use_container_width=True
                 )
-
-                st.dataframe(
-                    df.tail(10),
-                    use_container_width=True
-                )
-
             else:
                 st.warning("No candle data received.")
 
         except Exception as e:
-            st.error(f"Market data error: {e}")
+            st.error(f"Live market error: {e}")
+
+    if st.session_state.live_running:
+        live_market_chart()
+    else:
+        st.info("Press Start Live to begin market monitoring.")

@@ -188,7 +188,11 @@ if st.button("Connect to Deriv"):
 if st.session_state.get("deriv_symbols"):
     markets = st.session_state["deriv_symbols"]
 
-    selected = st.selectbox("Select Synthetic Market", list(markets.keys()))
+    selected = st.selectbox(
+        "Select Synthetic Market",
+        list(markets.keys())
+    )
+
     timeframe = st.selectbox(
         "Select timeframe",
         ["1 minute", "5 minutes", "15 minutes", "1 hour"]
@@ -204,11 +208,17 @@ if st.session_state.get("deriv_symbols"):
     if st.button("Load Market Candles"):
         try:
             df = get_deriv_candles(
-                markets[selected], periods[timeframe]
+                markets[selected],
+                periods[timeframe]
             )
-           if not df.empty:
+
+            if not df.empty:
                 st.success("Market data received.")
-                st.metric("Latest Price", f"{df['Close'].iloc[-1]:.5f}")
+
+                st.metric(
+                    "Latest Price",
+                    f"{df['Close'].iloc[-1]:.5f}"
+                )
 
                 import plotly.graph_objects as go
 
@@ -229,9 +239,16 @@ if st.session_state.get("deriv_symbols"):
                     height=550
                 )
 
-                st.plotly_chart(fig, use_container_width=True)
-            
-                st.dataframe(df.tail(10), use_container_width=True)
+                st.plotly_chart(
+                    fig,
+                    use_container_width=True
+                )
+
+                st.dataframe(
+                    df.tail(10),
+                    use_container_width=True
+                )
+
             else:
                 st.warning("No candle data received.")
 
